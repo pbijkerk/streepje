@@ -102,7 +102,7 @@ private func sample(quantity: Int, threshold: Int) -> PantryItem {
     let item = PantryItem(
         barcode: "8710398723456",
         name: "Hagelslag puur",
-        category: .grains,
+        categoryID: "grains",
         quantity: quantity,
         threshold: threshold,
         defaultStock: 2
