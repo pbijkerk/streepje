@@ -10,6 +10,14 @@ struct DashboardView: View {
     @State private var isShowingAddSheet = false
     @State private var isScanning = false
 
+    /// Actieve categoriefilter: tik op een tegel filtert de voorraadlijst (issue #17-volgop).
+    @State private var selectedCategory: PantryCategory?
+
+    private var filteredItems: [PantryItem] {
+        guard let selectedCategory else { return pantry.items }
+        return pantry.items.filter { $0.category == selectedCategory }
+    }
+
     var body: some View {
         NavigationStack {
             List {
@@ -27,14 +35,29 @@ struct DashboardView: View {
                 }
 
                 if !pantry.items.isEmpty {
-                    Section("Voorraad") {
-                        ForEach(pantry.items) { item in
+                    Section {
+                        ForEach(filteredItems) { item in
                             StockRow(item: item) {
                                 Haptics.light()
                                 pantry.increase(item)
                             } onDecrease: {
                                 Haptics.light()
                                 pantry.consume(item)
+                            }
+                        }
+                    } header: {
+                        HStack {
+                            Text(selectedCategory.map { "Voorraad — \($0.label)" } ?? "Voorraad")
+                            Spacer()
+                            if selectedCategory != nil {
+                                Button {
+                                    withAnimation { selectedCategory = nil }
+                                } label: {
+                                    Label("Filter wissen", systemImage: "xmark.circle.fill")
+                                        .labelStyle(.iconOnly)
+                                        .foregroundStyle(.secondary)
+                                }
+                                .accessibilityLabel("Categoriefilter wissen")
                             }
                         }
                     }
@@ -125,7 +148,13 @@ struct DashboardView: View {
     private var categorieGrid: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 12)], spacing: 12) {
             ForEach(PantryCategory.allCases) { category in
-                NavigationLink(value: category) {
+                Button {
+                    Haptics.light()
+                    withAnimation {
+                        // Nogmaals tikken op de actieve tegel wist het filter.
+                        selectedCategory = selectedCategory == category ? nil : category
+                    }
+                } label: {
                     VStack(spacing: 6) {
                         Image(systemName: category.icon)
                             .font(.title2)
@@ -138,14 +167,21 @@ struct DashboardView: View {
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 12)
-                    .background(category.color.opacity(0.15), in: RoundedRectangle(cornerRadius: 12))
+                    .background(tileBackground(category), in: RoundedRectangle(cornerRadius: 12))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12)
+                            .strokeBorder(selectedCategory == category ? category.color : .clear, lineWidth: 2)
+                    )
                     .foregroundStyle(.primary)
                 }
+                .accessibilityLabel("Categorie \(category.label), \(count(in: category)) producten")
+                .accessibilityAddTraits(selectedCategory == category ? .isSelected : [])
             }
         }
-        .navigationDestination(for: PantryCategory.self) { category in
-            InventoryView(category: category)
-        }
+    }
+
+    private func tileBackground(_ category: PantryCategory) -> Color {
+        selectedCategory == category ? category.color.opacity(0.3) : category.color.opacity(0.15)
     }
 
     private func count(in category: PantryCategory) -> Int {
