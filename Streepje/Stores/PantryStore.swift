@@ -202,12 +202,13 @@ final class PantryStore: ObservableObject {
     ///   aanvullen naar de standaardhoeveelheid en van de lijst halen.
     /// - Bestaand product dat niet op de lijst staat → voorraad +1.
     @discardableResult
-    func bookIn(barcode: String, name: String) -> PantryItem {
+    func bookIn(barcode: String, name: String, category: PantryCategory = .household) -> PantryItem {
         let code = barcode.isEmpty ? "manual-\(UUID().uuidString)" : barcode
         guard let item = item(withBarcode: code) else {
             return addProduct(
                 barcode: code,
                 name: name,
+                category: category,
                 quantity: 1,
                 threshold: 1,
                 defaultStock: 1
