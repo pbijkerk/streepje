@@ -74,6 +74,23 @@ struct ScanToBookInModifier: ViewModifier {
         pendingCategory = .household
         isNamingProduct = false
     }
+
+    private func handleScan(_ code: String) {
+        if let cached = ProductLookup.cachedName(for: code) {
+            pantry.bookIn(barcode: code, name: cached)
+            return
+        }
+
+        Task {
+            if let name = await ProductLookup.name(for: code) {
+                pantry.bookIn(barcode: code, name: name)
+            } else {
+                pendingBarcode = code
+                productNameInput = ""
+                isNamingProduct = true
+            }
+        }
+    }
 }
 
 /// Inboek-sheet voor een gescande code die niet in de productdatabase staat:
@@ -115,24 +132,6 @@ struct UnknownProductSheet: View {
                     Button("Inboeken", action: onBookIn)
                         .disabled(!isValid)
                 }
-            }
-        }
-    }
-}
-
-    private func handleScan(_ code: String) {
-        if let cached = ProductLookup.cachedName(for: code) {
-            pantry.bookIn(barcode: code, name: cached)
-            return
-        }
-
-        Task {
-            if let name = await ProductLookup.name(for: code) {
-                pantry.bookIn(barcode: code, name: name)
-            } else {
-                pendingBarcode = code
-                productNameInput = ""
-                isNamingProduct = true
             }
         }
     }
