@@ -102,12 +102,24 @@ Let op: met CloudKit verviel het `.unique`-attribuut op de barcode. Dubbele prod
 De TestFlight-upload faalt totdat dit klaar is (de app heeft nu iCloud- en push-entitlements, en de widget-extensie heeft een eigen provisioning profile nodig):
 
 1. **App ID bijwerken**: developer.apple.com → Identifiers → `nl.pbijkerk.streepje` → vink aan: **iCloud (CloudKit, container `iCloud.nl.pbijkerk.streepje`)** én **Push Notifications** (CloudKit gebruikt stille pushes voor snelle sync).
-2. **Widget App ID aanmaken**: Identifiers → **+** → App IDs → App → beschrijving "Streepje Widgets", **Explicit** Bundle ID: `nl.pbijkerk.streepje.widgets`. Extra capabilities niet nodig.
-3. **App-provisioning profile vernieuwen**: Profiles → het bestaande App Store-profile → **Edit** → opnieuw genereren → downloaden → base64 → vervang secret `BUILD_PROVISION_PROFILE_BASE64`.
-4. **Widget-provisioning profile aanmaken**: Profiles → **+** → App Store Connect → App ID `nl.pbijkerk.streepje.widgets` → certificaat Apple Distribution → downloaden → base64 → zet in secret `WIDGET_PROVISION_PROFILE_BASE64`.
-5. De workflow installeert beide profiles, leest hun namen af en koppelt ze per target via build settings (`APP_PP_SPECIFIER` / `WIDGET_PP_SPECIFIER`, alleen Release).
+2. **Widget App ID aanmaken**: Identifiers → **+** → App IDs → App → beschrijving "Streepje Widgets", **Explicit** Bundle ID: `nl.pbijkerk.streepje.widgets`. Extra capabilities niet nodig. Doe dit **vóórdat** je het widget-profiel aanmaakt — anders staat dit App ID niet tussen de keuzes en pak je al snel het verkeerde.
+3. **App-provisioning profile vernieuwen**: Profiles → het bestaande App Store-profile → **Edit** → opnieuw genereren → downloaden → base64 → vervang secret `BUILD_PROVISION_PROFILE_BASE64`. Het vernieuwde profiel moet de iCloud- én Push-entitlements bevatten (zie de CI-diagnosestap). De naam van het profiel mag veranderen; je hoeft niets bij te werken.
+4. **Widget-provisioning profile aanmaken**: Profiles → **+** → App Store Connect → **let op het App ID: kies `nl.pbijkerk.streepje.widgets`, niet `nl.pbijkerk.streepje`** → certificaat Apple Distribution → downloaden → base64 → zet in secret `WIDGET_PROVISION_PROFILE_BASE64`.
+   - Het profiel is gekoppeld aan een App ID en dat is achteraf niet te wijzigen. Zie je later de fout `has app ID "nl.pbijkerk.streepje", which does not match the bundle ID "nl.pbijkerk.streepje.widgets"`, dan is het profiel op het verkeerde App ID aangemaakt: maak een nieuw profiel aan en vervang het secret.
+   - In de Profiles-lijst in de portal is het App ID niet zichtbaar; klik het profiel open om het te controleren.
+5. De workflow installeert beide profiles, leest hun namen (Name) zelf af uit de bestanden en koppelt ze per target via build settings (`APP_PP_SPECIFIER` / `WIDGET_PP_SPECIFIER`, alleen Release). Profielnamen hoeven dus nergens handmatig te worden ingevuld.
 
 Base64 maken:
 ```bash
 base64 -i ~/Downloads/naam.mobileprovision | pbcopy
 ```
+
+### Sign-fouten in de TestFlight-run (wat betekenen ze)
+
+De diagnosestap in de workflowlog print per profiel de Name, UUID, team, expiratiedatum en entitlements — vergelijk daarmee:
+
+| Foutmelding in de Archive-step | Betekenis | Oplossing |
+|---|---|---|
+| `Provisioning profile "…" doesn't include the … entitlements` | Het profiel is ouder dan de capabilities die de app nu heeft | Profiel in de portal opnieuw genereren, base64 in het bijbehorende secret vervangen |
+| `has app ID "X", which does not match the bundle ID "Y"` | Het profiel is aangemaakt op het verkeerde App ID | Nieuw profiel aanmaken op het juiste App ID, secret vervangen |
+| `No profile matching '…' found` | Het profiel onder die naam is niet geïnstalleerd of de naam matcht niet | Sinds de workflow de namen zelf afleidt zou dit niet meer mogen voorkomen; check de diagnosestap of beide base64-secrets actueel zijn |
