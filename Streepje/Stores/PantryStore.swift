@@ -31,11 +31,15 @@ final class PantryStore: ObservableObject {
 
     /// - Parameters:
     ///   - inMemory: alleen in geheugen (tests).
+    ///   - storeURL: eigen bestandslocatie voor lokale opslag (tests). `nil` = standaardlocatie.
     ///   - cloudKitContainerID: CloudKit-container voor privé-database-sync. Wordt de
     ///     container niet beschikbaar (geen entitlement, geen iCloud-account), dan valt
     ///     de store terug op lokale opslag — de app blijft gewoon werken.
-    init(inMemory: Bool = false, cloudKitContainerID: String? = nil) throws {
+    init(inMemory: Bool = false, cloudKitContainerID: String? = nil, storeURL: URL? = nil) throws {
         func makeLocalConfiguration() -> ModelConfiguration {
+            if let storeURL, !inMemory {
+                return ModelConfiguration(url: storeURL, cloudKitDatabase: .none)
+            }
             if !inMemory {
                 // Zorg dat Application Support bestaat voordat SwiftData er default.store aanmaakt.
                 let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -69,18 +73,19 @@ final class PantryStore: ObservableObject {
         do {
             return try ModelContainer(for: schema, configurations: configuration)
         } catch {
-            backupExistingStore()
+            if !configuration.isStoredInMemoryOnly {
+                backupExistingStore(at: configuration.url)
+            }
             return try ModelContainer(for: schema, configurations: configuration)
         }
     }
 
-    /// Zet bestaande store-bestanden (default.store + WAL/SHM) opzij als back-up.
-    private static func backupExistingStore() {
-        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+    /// Zet de store-bestanden van deze configuratie (+ WAL/SHM) opzij als back-up.
+    private static func backupExistingStore(at storeURL: URL) {
         for suffix in ["", "-wal", "-shm"] {
-            let url = appSupport.appendingPathComponent("default.store" + suffix)
+            let url = URL(fileURLWithPath: storeURL.path + suffix)
             guard FileManager.default.fileExists(atPath: url.path) else { continue }
-            let backup = appSupport.appendingPathComponent("default.store" + suffix + ".oude-schema-backup")
+            let backup = URL(fileURLWithPath: url.path + ".oude-schema-backup")
             try? FileManager.default.removeItem(at: backup)
             try? FileManager.default.moveItem(at: url, to: backup)
         }
@@ -198,6 +203,7 @@ final class PantryStore: ObservableObject {
         if let existing = item(withBarcode: barcode) {
             existing.name = name
             existing.categoryRaw = category.id
+            save()
             return existing
         }
         let item = PantryItem(
@@ -209,7 +215,7 @@ final class PantryStore: ObservableObject {
             defaultStock: defaultStock
         )
         context.insert(item)
-        reload()
+        save()
         return item
     }
 

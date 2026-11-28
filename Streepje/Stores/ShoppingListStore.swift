@@ -4,16 +4,21 @@ import Foundation
 final class ShoppingListStore: ObservableObject {
     @Published private(set) var items: [ShoppingItem] = []
 
-    private static var fileURL: URL {
+    private static var defaultFileURL: URL {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("streepje.json")
     }
 
-    init() {
+    private let fileURL: URL
+
+    /// - Parameter fileURL: eigen bestandslocatie (tests). `nil` = standaardlocatie.
+    init(fileURL: URL? = nil) {
+        self.fileURL = fileURL ?? Self.defaultFileURL
         load()
     }
 
-    init(seedItems: [ShoppingItem]) {
+    init(seedItems: [ShoppingItem], fileURL: URL? = nil) {
+        self.fileURL = fileURL ?? Self.defaultFileURL
         items = seedItems
     }
 
@@ -56,12 +61,12 @@ final class ShoppingListStore: ObservableObject {
     }
 
     private func load() {
-        guard let data = try? Data(contentsOf: Self.fileURL) else { return }
+        guard let data = try? Data(contentsOf: fileURL) else { return }
         items = (try? JSONDecoder().decode([ShoppingItem].self, from: data)) ?? []
     }
 
     private func save() {
         guard let data = try? JSONEncoder().encode(items) else { return }
-        try? data.write(to: Self.fileURL, options: .atomic)
+        try? data.write(to: fileURL, options: .atomic)
     }
 }
