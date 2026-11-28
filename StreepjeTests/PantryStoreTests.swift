@@ -21,7 +21,7 @@ final class PantryStoreTests: XCTestCase {
         XCTAssertEqual(item.quantity, 1, "Nieuw product begint met de standaard voorraad")
         XCTAssertEqual(item.threshold, 1)
         XCTAssertEqual(item.defaultStock, 1)
-        XCTAssertEqual(item.category, .dairy)
+        XCTAssertEqual(item.categoryRaw, "dairy")
     }
 
     func testAddProductWithSameBarcodeDoesNotDuplicate() throws {
@@ -90,8 +90,8 @@ final class PantryStoreTests: XCTestCase {
 
         store.setCategory(item, to: .produce)
 
-        XCTAssertEqual(item.category, .produce)
-        XCTAssertEqual(store.item(withBarcode: "111")?.category, .produce, "Wijziging is opgeslagen")
+        XCTAssertEqual(item.categoryRaw, "produce")
+        XCTAssertEqual(store.item(withBarcode: "111")?.categoryRaw, "produce", "Wijziging is opgeslagen")
     }
 
     func testRestockPurchasedCreatesPantryItemForUnknownBarcode() throws {
@@ -191,7 +191,7 @@ final class PantryStoreTests: XCTestCase {
 
         let item = store.bookIn(barcode: "8712345678901", name: "Melk halfvol", category: .dairy)
 
-        XCTAssertEqual(item.category, .dairy, "Gescand nieuw product krijgt de gekozen categorie")
+        XCTAssertEqual(item.categoryRaw, "dairy", "Gescand nieuw product krijgt de gekozen categorie")
     }
 
     func testBookInWithCategoryIgnoresCategoryForExistingProduct() throws {
@@ -200,7 +200,7 @@ final class PantryStoreTests: XCTestCase {
 
         store.bookIn(barcode: "111", name: "Melk", category: .household)
 
-        XCTAssertEqual(item.category, .dairy, "Bestaand product behoudt zijn categorie bij het inboeken")
+        XCTAssertEqual(item.categoryRaw, "dairy", "Bestaand product behoudt zijn categorie bij het inboeken")
         XCTAssertEqual(item.quantity, 3)
     }
 
@@ -210,8 +210,8 @@ final class PantryStoreTests: XCTestCase {
 
         store.setCategory(item, to: .produce)
 
-        XCTAssertEqual(item.category, .produce)
-        XCTAssertEqual(store.items.first?.category, .produce)
+        XCTAssertEqual(item.categoryRaw, "produce")
+        XCTAssertEqual(store.category(for: store.items[0]).id, "produce")
     }
 
     func testDeleteRemovesItem() throws {
@@ -234,5 +234,60 @@ final class PantryStoreTests: XCTestCase {
 
         XCTAssertNil(item.lowSince)
         XCTAssertEqual(item.quantity, 1)
+    }
+
+    // MARK: - Categoriebeheer (eigen categorieën)
+
+    func testSeedsBuiltInCategoriesOnFirstStart() throws {
+        let store = try makeStore()
+
+        XCTAssertEqual(store.definitions.count, 7, "Bij de eerste start worden de vaste zeven aangemaakt")
+        XCTAssertTrue(store.definitions.contains { $0.id == "household" })
+    }
+
+    func testAddCategoryAppearsInDefinitions() throws {
+        let store = try makeStore()
+
+        store.addCategory(name: "Dranken", icon: "cup.and.saucer", colorName: "sky")
+
+        XCTAssertTrue(store.definitions.contains { $0.name == "Dranken" && $0.icon == "cup.and.saucer" && $0.colorName == "sky" })
+    }
+
+    func testAddProductWithCustomCategoryRoundTrips() throws {
+        let store = try makeStore()
+        store.addCategory(name: "Dranken", icon: "cup.and.saucer", colorName: "sky")
+        let dranken = try XCTUnwrap(store.definitions.first { $0.name == "Dranken" })
+
+        let item = store.addProduct(barcode: "222", name: "Sinas", category: dranken)
+
+        XCTAssertEqual(item.categoryRaw, dranken.id)
+        XCTAssertEqual(store.category(for: item).name, "Dranken")
+    }
+
+    func testUpdateCategoryChangesFields() throws {
+        let store = try makeStore()
+        let created = store.addCategory(name: "Dranken", icon: "cup.and.saucer", colorName: "sky")
+
+        store.updateCategory(created, name: "Drinken", icon: "wineglass", colorName: "purple")
+
+        XCTAssertEqual(store.definitions.first { $0.id == created.id }?.name, "Drinken")
+        XCTAssertEqual(store.definitions.first { $0.id == created.id }?.icon, "wineglass")
+    }
+
+    func testDeleteCategoryMovesItemsToHousehold() throws {
+        let store = try makeStore()
+        store.addProduct(barcode: "222", name: "Sinas", category: .dairy)
+        let dairy = try XCTUnwrap(store.categories.first { $0.id == "dairy" })
+
+        store.deleteCategory(dairy)
+
+        XCTAssertEqual(store.item(withBarcode: "222")?.categoryRaw, "household", "Producten gaan naar Huishoudelijk")
+        XCTAssertFalse(store.definitions.contains { $0.id == "dairy" })
+    }
+
+    func testUnknownCategoryRawFallsBackToHousehold() throws {
+        let store = try makeStore()
+
+        XCTAssertEqual(store.definition(for: "bestaat-niet").id, "household")
     }
 }

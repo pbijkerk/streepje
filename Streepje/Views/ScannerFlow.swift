@@ -37,7 +37,7 @@ struct ScanToBookInModifier: ViewModifier {
     @State private var isNamingProduct = false
     @State private var pendingBarcode: String?
     @State private var productNameInput = ""
-    @State private var pendingCategory: PantryCategory = .household
+    @State private var pendingCategory: CategoryDefinition = .household
 
     func body(content: Content) -> some View {
         content
@@ -50,6 +50,7 @@ struct ScanToBookInModifier: ViewModifier {
             }
             .sheet(isPresented: $isNamingProduct) {
                 UnknownProductSheet(
+                    definitions: pantry.definitions,
                     name: $productNameInput,
                     category: $pendingCategory,
                     onBookIn: { commitBookIn() },
@@ -96,8 +97,9 @@ struct ScanToBookInModifier: ViewModifier {
 /// Inboek-sheet voor een gescande code die niet in de productdatabase staat:
 /// naam én categorie (issue #17) in één keer goed invullen.
 struct UnknownProductSheet: View {
+    let definitions: [CategoryDefinition]
     @Binding var name: String
-    @Binding var category: PantryCategory
+    @Binding var category: CategoryDefinition
     var onBookIn: () -> Void
     var onCancel: () -> Void
 
@@ -111,8 +113,8 @@ struct UnknownProductSheet: View {
                 Section {
                     TextField("Productnaam", text: $name)
                     Picker("Categorie", selection: $category) {
-                        ForEach(PantryCategory.allCases) { category in
-                            Label(category.label, systemImage: category.icon)
+                        ForEach(definitions) { category in
+                            Label(category.name, systemImage: category.icon)
                                 .tag(category)
                         }
                     }

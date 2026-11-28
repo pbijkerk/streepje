@@ -3,13 +3,13 @@ import SwiftUI
 /// Handmatig een voorraadproduct toevoegen.
 ///
 /// Producten die niet via een streepjescode binnenkomen krijgen een synthetische
-/// barcode (`manual-<UUID>`), zodat `@Attribute(.unique)` niet in de knel komt.
+/// barcode (`manual-<UUID>`), zodat duplicaat-barcode niet in de knel komt.
 struct AddStockSheet: View {
     @EnvironmentObject var pantry: PantryStore
     @Environment(\.dismiss) private var dismiss
 
     @State private var name = ""
-    @State private var category: PantryCategory = .household
+    @State private var categoryID: String = CategoryDefinition.householdID
     @State private var quantity = 1
     @State private var threshold = 1
 
@@ -22,10 +22,10 @@ struct AddStockSheet: View {
             Form {
                 Section("Product") {
                     TextField("Naam", text: $name)
-                    Picker("Categorie", selection: $category) {
-                        ForEach(PantryCategory.allCases) { category in
-                            Label(category.label, systemImage: category.icon)
-                                .tag(category)
+                    Picker("Categorie", selection: $categoryID) {
+                        ForEach(pantry.definitions) { category in
+                            Label(category.name, systemImage: category.icon)
+                                .tag(category.id)
                         }
                     }
                 }
@@ -62,7 +62,7 @@ struct AddStockSheet: View {
         pantry.addProduct(
             barcode: "manual-\(UUID().uuidString)",
             name: cleanedName,
-            category: category,
+            category: pantry.definition(for: categoryID),
             quantity: quantity,
             threshold: threshold,
             defaultStock: max(quantity, 1)

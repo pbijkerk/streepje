@@ -7,14 +7,14 @@ import SwiftUI
 /// Met `category: nil` toont het scherm de volledige voorraad ("Alles").
 struct InventoryView: View {
     @EnvironmentObject var pantry: PantryStore
-    let category: PantryCategory?
+    let category: CategoryDefinition?
 
     @State private var isGridView = false
     @State private var detailItem: PantryItem?
 
     private var items: [PantryItem] {
         guard let category else { return pantry.items }
-        return pantry.items.filter { $0.category == category }
+        return pantry.items.filter { $0.categoryRaw == category.id }
     }
 
     var body: some View {
@@ -27,7 +27,7 @@ struct InventoryView: View {
                 list
             }
         }
-        .navigationTitle(category?.label ?? "Inventaris")
+        .navigationTitle(category?.name ?? "Inventaris")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
@@ -52,7 +52,7 @@ struct InventoryView: View {
                 Button {
                     detailItem = item
                 } label: {
-                    StockRow(item: item) {
+                    StockRow(item: item, categoryColor: pantry.category(for: item).color) {
                         Haptics.light()
                         pantry.increase(item)
                     } onDecrease: {
@@ -77,7 +77,7 @@ struct InventoryView: View {
         ScrollView {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
                 ForEach(items) { item in
-                    ProductCard(item: item) {
+                    ProductCard(item: item, category: pantry.category(for: item)) {
                         Haptics.light()
                         pantry.increase(item)
                     } onDecrease: {
@@ -101,17 +101,17 @@ struct InventoryView: View {
         }
     }
 
-    /// Long-press → hercategoriseren (7 vaste categorieën, geen custom categorieën).
+    /// Long-press → hercategoriseren (alle categorieën, inclusief zelfgemaakte).
     private func recategorizeMenu(_ item: PantryItem) -> some View {
         Menu {
-            ForEach(PantryCategory.allCases) { newCategory in
+            ForEach(pantry.definitions) { newCategory in
                 Button {
                     pantry.setCategory(item, to: newCategory)
                 } label: {
-                    if newCategory == item.category {
-                        Label(newCategory.label, systemImage: "checkmark")
+                    if newCategory.id == item.categoryRaw {
+                        Label(newCategory.name, systemImage: "checkmark")
                     } else {
-                        Text(newCategory.label)
+                        Text(newCategory.name)
                     }
                 }
             }
@@ -125,6 +125,8 @@ struct InventoryView: View {
 /// hoeveelheid vs. drempel, voortgangsbalk en snelle +/− knoppen.
 struct ProductCard: View {
     let item: PantryItem
+    /// Resolvede categorie (via de store), zodat zelfgemaakte categorieën kloppen.
+    let category: CategoryDefinition
     var onIncrease: () -> Void
     var onDecrease: () -> Void
 
@@ -142,11 +144,11 @@ struct ProductCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Image(systemName: item.category.icon)
+                Image(systemName: category.icon)
                     .font(.title3)
-                    .foregroundStyle(item.category.color)
+                    .foregroundStyle(category.color)
                     .frame(width: 34, height: 34)
-                    .background(item.category.color.opacity(0.15), in: Circle())
+                    .background(category.color.opacity(0.15), in: Circle())
                 Spacer()
                 if item.isOpen {
                     Image(systemName: "shippingbox.and.arrow.backward")
