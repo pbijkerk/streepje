@@ -21,6 +21,14 @@ final class PantryStore: ObservableObject {
     /// Spiegel van de database voor de UI (SwiftData-updates triggeren vanzelf publicatie).
     @Published private(set) var items: [PantryItem] = []
 
+    /// Gesynchroniseerde categorieën (inclusief zelfgemaakte), gesorteerd op volgorde.
+    @Published private(set) var categories: [Category] = []
+
+    /// Waardetypes voor de UI, in dezelfde volgorde als `categories`.
+    var definitions: [CategoryDefinition] {
+        categories.map(\.definition)
+    }
+
     /// - Parameters:
     ///   - inMemory: alleen in geheugen (tests).
     ///   - cloudKitContainerID: CloudKit-container voor privé-database-sync. Wordt de
@@ -57,11 +65,12 @@ final class PantryStore: ObservableObject {
     /// van een ouder schema), dan wordt het oude bestand als back-up opzij gezet en
     /// wordt opnieuw geprobeerd met een schone database.
     private static func makeContainer(_ configuration: ModelConfiguration) throws -> ModelContainer {
+        let schema = Schema([PantryItem.self, Category.self])
         do {
-            return try ModelContainer(for: PantryItem.self, configurations: configuration)
+            return try ModelContainer(for: schema, configurations: configuration)
         } catch {
             backupExistingStore()
-            return try ModelContainer(for: PantryItem.self, configurations: configuration)
+            return try ModelContainer(for: schema, configurations: configuration)
         }
     }
 
@@ -79,6 +88,85 @@ final class PantryStore: ObservableObject {
 
     private func reload() {
         items = allItems(sortedByName: true)
+        seedCategoriesIfNeeded()
+        categories = allCategories()
+    }
+
+    /// Maakt de vaste zeven aan bij een lege categorie-tabel (eerste start).
+    /// CloudKit kan later duplicaten aanleveren; die worden bij het laden ont-dubbeld.
+    private func seedCategoriesIfNeeded() {
+        let existing = (try? context.fetch(FetchDescriptor<Category>())) ?? []
+        guard existing.isEmpty else { return }
+        for (index, definition) in CategoryDefinition.builtIns.enumerated() {
+            context.insert(Category(
+                id: definition.id,
+                name: definition.name,
+                icon: definition.icon,
+                colorName: definition.colorName,
+                order: index
+            ))
+        }
+        try? context.save()
+    }
+
+    private func allCategories() -> [Category] {
+        let fetched = (try? context.fetch(FetchDescriptor<Category>(sortBy: [SortDescriptor(\.order)]))) ?? []
+        // Ont-dubbelen op id (CloudKit kan bij sync tijdelijk duplicaten geven).
+        var seen = Set<String>()
+        var unique: [Category] = []
+        for category in fetched where !seen.contains(category.id) {
+            seen.insert(category.id)
+            unique.append(category)
+        }
+        // Vaste categorieën altijd beschikbaar houden, ook als ze lokaal verwijderd zijn
+        // maar op een ander apparaat nog bestaan: ze worden dan opnieuw gesynct.
+        return unique
+    }
+
+    /// Resolutie van een ruwe categorie-id naar een UI-definitie;
+    /// onbekende id's (bijv. verwijderde categorie) vallen terug op Huishoudelijk.
+    func definition(for id: String) -> CategoryDefinition {
+        categories.first { $0.id == id }?.definition
+            ?? CategoryDefinition.builtIns.first { $0.id == id }
+            ?? .household
+    }
+
+    func category(for item: PantryItem) -> CategoryDefinition {
+        definition(for: item.categoryRaw)
+    }
+
+    // MARK: - Categoriebeheer
+
+    @discardableResult
+    func addCategory(name: String, icon: String, colorName: String) -> Category {
+        let nextOrder = (categories.map(\.order).max() ?? -1) + 1
+        let category = Category(
+            id: "custom-\(UUID().uuidString)",
+            name: name,
+            icon: icon,
+            colorName: colorName,
+            order: nextOrder
+        )
+        context.insert(category)
+        save()
+        return category
+    }
+
+    func updateCategory(_ category: Category, name: String, icon: String, colorName: String) {
+        category.name = name
+        category.icon = icon
+        category.colorName = colorName
+        save()
+    }
+
+    /// Verwijdert een categorie; producten die erin zaten gaan naar Huishoudelijk.
+    func deleteCategory(_ category: Category) {
+        let household = definition(for: CategoryDefinition.householdID)
+        for item in allItems(sortedByName: false) where item.categoryRaw == category.id {
+            item.categoryRaw = household.id
+        }
+        context.delete(category)
+        save()
     }
 
     // MARK: - Ophalen
@@ -103,19 +191,19 @@ final class PantryStore: ObservableObject {
     @discardableResult
     func addProduct(barcode: String,
                     name: String,
-                    category: PantryCategory = .household,
+                    category: CategoryDefinition = .household,
                     quantity: Int? = nil,
                     threshold: Int = 1,
                     defaultStock: Int = 1) -> PantryItem {
         if let existing = item(withBarcode: barcode) {
             existing.name = name
-            existing.category = category
+            existing.categoryRaw = category.id
             return existing
         }
         let item = PantryItem(
             barcode: barcode,
             name: name,
-            category: category,
+            categoryID: category.id,
             quantity: quantity ?? defaultStock,
             threshold: threshold,
             defaultStock: defaultStock
@@ -149,9 +237,9 @@ final class PantryStore: ObservableObject {
         save()
     }
 
-    /// Hercategoriseren (long-press in de inventaris).
-    func setCategory(_ item: PantryItem, to category: PantryCategory) {
-        item.category = category
+    /// Hercategoriseren (picker in de detail-sheet, long-press in de inventaris).
+    func setCategory(_ item: PantryItem, to category: CategoryDefinition) {
+        item.categoryRaw = category.id
         save()
     }
 
@@ -202,7 +290,7 @@ final class PantryStore: ObservableObject {
     ///   aanvullen naar de standaardhoeveelheid en van de lijst halen.
     /// - Bestaand product dat niet op de lijst staat → voorraad +1.
     @discardableResult
-    func bookIn(barcode: String, name: String, category: PantryCategory = .household) -> PantryItem {
+    func bookIn(barcode: String, name: String, category: CategoryDefinition = .household) -> PantryItem {
         let code = barcode.isEmpty ? "manual-\(UUID().uuidString)" : barcode
         guard let item = item(withBarcode: code) else {
             return addProduct(

@@ -6,6 +6,9 @@ import SwiftUI
 /// rood = helemaal op.
 struct StockRow: View {
     let item: PantryItem
+    /// Kleur van de categoriedot; de caller resolvedt die via de store,
+    /// zodat ook zelfgemaakte categorieën hun eigen kleur krijgen.
+    var categoryColor: Color = CategoryDefinition.household.color
     var onIncrease: () -> Void
     var onDecrease: () -> Void
 
@@ -23,7 +26,7 @@ struct StockRow: View {
     var body: some View {
         HStack(spacing: 12) {
             Circle()
-                .fill(item.category.color)
+                .fill(categoryColor)
                 .frame(width: 10, height: 10)
 
             VStack(alignment: .leading, spacing: 4) {

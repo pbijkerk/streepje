@@ -26,11 +26,11 @@ struct ProductDetailSheet: View {
                         Label("Aangebroken", systemImage: "shippingbox.and.arrow.backward")
                     }
                     Picker("Categorie", selection: Binding(
-                        get: { item.category },
+                        get: { pantry.category(for: item) },
                         set: { pantry.setCategory(item, to: $0) }
                     )) {
-                        ForEach(PantryCategory.allCases) { category in
-                            Label(category.label, systemImage: category.icon)
+                        ForEach(pantry.definitions) { category in
+                            Label(category.name, systemImage: category.icon)
                                 .tag(category)
                         }
                     }

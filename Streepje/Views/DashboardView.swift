@@ -11,11 +11,12 @@ struct DashboardView: View {
     @State private var isScanning = false
 
     /// Actieve categoriefilter: tik op een tegel filtert de voorraadlijst (issue #17-volgop).
-    @State private var selectedCategory: PantryCategory?
+    @State private var selectedCategory: CategoryDefinition?
+    @State private var isShowingCategoryManager = false
 
     private var filteredItems: [PantryItem] {
         guard let selectedCategory else { return pantry.items }
-        return pantry.items.filter { $0.category == selectedCategory }
+        return pantry.items.filter { $0.categoryRaw == selectedCategory.id }
     }
 
     var body: some View {
@@ -30,14 +31,26 @@ struct DashboardView: View {
                     .padding(.vertical, 4)
                 }
 
-                Section("Categorieën") {
+                Section {
                     categorieGrid
+                } header: {
+                    HStack {
+                        Text("Categorieën")
+                        Spacer()
+                        Button {
+                            isShowingCategoryManager = true
+                        } label: {
+                            Label("Beheer categorieën", systemImage: "slider.horizontal.3")
+                                .labelStyle(.titleAndIcon)
+                                .font(.footnote.weight(.medium))
+                        }
+                    }
                 }
 
                 if !pantry.items.isEmpty {
                     Section {
                         ForEach(filteredItems) { item in
-                            StockRow(item: item) {
+                            StockRow(item: item, categoryColor: pantry.category(for: item).color) {
                                 Haptics.light()
                                 pantry.increase(item)
                             } onDecrease: {
@@ -47,7 +60,7 @@ struct DashboardView: View {
                         }
                     } header: {
                         HStack {
-                            Text(selectedCategory.map { "Voorraad — \($0.label)" } ?? "Voorraad")
+                            Text(selectedCategory.map { "Voorraad — \($0.name)" } ?? "Voorraad")
                             Spacer()
                             if selectedCategory != nil {
                                 Button {
@@ -104,6 +117,9 @@ struct DashboardView: View {
             .sheet(isPresented: $isShowingAddSheet) {
                 AddStockSheet()
             }
+            .sheet(isPresented: $isShowingCategoryManager) {
+                CategoryManagerSheet()
+            }
             .overlay {
                 if pantry.items.isEmpty {
                     ContentUnavailableView {
@@ -147,7 +163,7 @@ struct DashboardView: View {
 
     private var categorieGrid: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 12)], spacing: 12) {
-            ForEach(PantryCategory.allCases) { category in
+            ForEach(pantry.definitions) { category in
                 Button {
                     Haptics.light()
                     withAnimation {
@@ -158,7 +174,7 @@ struct DashboardView: View {
                     VStack(spacing: 6) {
                         Image(systemName: category.icon)
                             .font(.title2)
-                        Text(category.label)
+                        Text(category.name)
                             .font(.caption2)
                             .lineLimit(1)
                         Text("\(count(in: category))")
@@ -174,18 +190,18 @@ struct DashboardView: View {
                     )
                     .foregroundStyle(.primary)
                 }
-                .accessibilityLabel("Categorie \(category.label), \(count(in: category)) producten")
+                .accessibilityLabel("Categorie \(category.name), \(count(in: category)) producten")
                 .accessibilityAddTraits(selectedCategory == category ? .isSelected : [])
             }
         }
     }
 
-    private func tileBackground(_ category: PantryCategory) -> Color {
+    private func tileBackground(_ category: CategoryDefinition) -> Color {
         selectedCategory == category ? category.color.opacity(0.3) : category.color.opacity(0.15)
     }
 
-    private func count(in category: PantryCategory) -> Int {
-        pantry.items.filter { $0.category == category }.count
+    private func count(in category: CategoryDefinition) -> Int {
+        pantry.items.filter { $0.categoryRaw == category.id }.count
     }
 
     private func listPreviewRow(_ item: ShoppingItem) -> some View {

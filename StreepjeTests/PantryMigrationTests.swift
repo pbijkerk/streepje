@@ -16,7 +16,7 @@ final class PantryMigrationTests: XCTestCase {
         XCTAssertEqual(store.count, 2)
         let hagelslag = try XCTUnwrap(store.item(withBarcode: "8710398723456"))
         XCTAssertEqual(hagelslag.name, "Hagelslag puur")
-        XCTAssertEqual(hagelslag.category, .household)
+        XCTAssertEqual(hagelslag.categoryRaw, "household")
         XCTAssertEqual(hagelslag.quantity, 1)
         XCTAssertEqual(hagelslag.threshold, 1)
         XCTAssertEqual(hagelslag.defaultStock, 1)
