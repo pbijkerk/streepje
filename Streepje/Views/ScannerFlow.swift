@@ -37,6 +37,7 @@ struct ScanToBookInModifier: ViewModifier {
     @State private var isNamingProduct = false
     @State private var pendingBarcode: String?
     @State private var productNameInput = ""
+    @State private var pendingCategory: PantryCategory = .household
 
     func body(content: Content) -> some View {
         content
@@ -47,24 +48,77 @@ struct ScanToBookInModifier: ViewModifier {
                 }
                 .presentationDetents([.large])
             }
-            .alert("Code niet gevonden", isPresented: $isNamingProduct) {
-                TextField("Productnaam", text: $productNameInput)
-                Button("Inboeken") {
-                    let name = productNameInput.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if let barcode = pendingBarcode, !name.isEmpty {
-                        pantry.bookIn(barcode: barcode, name: name)
-                    }
-                    pendingBarcode = nil
-                    productNameInput = ""
-                }
-                Button("Annuleren", role: .cancel) {
-                    pendingBarcode = nil
-                    productNameInput = ""
-                }
-            } message: {
-                Text("Deze code staat niet in de productdatabase. Vul zelf een naam in; het product wordt in de voorraad ingeboekt.")
+            .sheet(isPresented: $isNamingProduct) {
+                UnknownProductSheet(
+                    name: $productNameInput,
+                    category: $pendingCategory,
+                    onBookIn: { commitBookIn() },
+                    onCancel: { resetPending() }
+                )
+                .presentationDetents([.medium])
             }
     }
+
+    /// Boekt het onbekende product in met de gekozen naam én categorie.
+    private func commitBookIn() {
+        let name = productNameInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let barcode = pendingBarcode, !name.isEmpty {
+            pantry.bookIn(barcode: barcode, name: name, category: pendingCategory)
+        }
+        resetPending()
+    }
+
+    private func resetPending() {
+        pendingBarcode = nil
+        productNameInput = ""
+        pendingCategory = .household
+        isNamingProduct = false
+    }
+}
+
+/// Inboek-sheet voor een gescande code die niet in de productdatabase staat:
+/// naam én categorie (issue #17) in één keer goed invullen.
+struct UnknownProductSheet: View {
+    @Binding var name: String
+    @Binding var category: PantryCategory
+    var onBookIn: () -> Void
+    var onCancel: () -> Void
+
+    private var isValid: Bool {
+        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Productnaam", text: $name)
+                    Picker("Categorie", selection: $category) {
+                        ForEach(PantryCategory.allCases) { category in
+                            Label(category.label, systemImage: category.icon)
+                                .tag(category)
+                        }
+                    }
+                } header: {
+                    Text("Nieuw product")
+                } footer: {
+                    Text("Deze code staat niet in de productdatabase. Vul zelf een naam in; het product wordt in de voorraad ingeboekt.")
+                }
+            }
+            .navigationTitle("Code niet gevonden")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Annuleren", action: onCancel)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Inboeken", action: onBookIn)
+                        .disabled(!isValid)
+                }
+            }
+        }
+    }
+}
 
     private func handleScan(_ code: String) {
         if let cached = ProductLookup.cachedName(for: code) {

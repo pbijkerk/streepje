@@ -186,6 +186,34 @@ final class PantryStoreTests: XCTestCase {
         XCTAssertEqual(store.count, 1)
     }
 
+    func testBookInWithCategorySetsCategoryOnNewProduct() throws {
+        let store = try makeStore()
+
+        let item = store.bookIn(barcode: "8712345678901", name: "Melk halfvol", category: .dairy)
+
+        XCTAssertEqual(item.category, .dairy, "Gescand nieuw product krijgt de gekozen categorie")
+    }
+
+    func testBookInWithCategoryIgnoresCategoryForExistingProduct() throws {
+        let store = try makeStore()
+        let item = store.addProduct(barcode: "111", name: "Melk", category: .dairy, quantity: 2, threshold: 1)
+
+        store.bookIn(barcode: "111", name: "Melk", category: .household)
+
+        XCTAssertEqual(item.category, .dairy, "Bestaand product behoudt zijn categorie bij het inboeken")
+        XCTAssertEqual(item.quantity, 3)
+    }
+
+    func testSetCategoryChangesCategory() throws {
+        let store = try makeStore()
+        let item = store.addProduct(barcode: "111", name: "Melk", category: .household, quantity: 1, threshold: 1)
+
+        store.setCategory(item, to: .produce)
+
+        XCTAssertEqual(item.category, .produce)
+        XCTAssertEqual(store.items.first?.category, .produce)
+    }
+
     func testDeleteRemovesItem() throws {
         let store = try makeStore()
         let item = store.addProduct(barcode: "111", name: "Melk")

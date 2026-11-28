@@ -25,11 +25,14 @@ struct ProductDetailSheet: View {
                     )) {
                         Label("Aangebroken", systemImage: "shippingbox.and.arrow.backward")
                     }
-                    HStack {
-                        Image(systemName: item.category.icon)
-                            .foregroundStyle(item.category.color)
-                        Text(item.category.label)
-                            .foregroundStyle(.secondary)
+                    Picker("Categorie", selection: Binding(
+                        get: { item.category },
+                        set: { pantry.setCategory(item, to: $0) }
+                    )) {
+                        ForEach(PantryCategory.allCases) { category in
+                            Label(category.label, systemImage: category.icon)
+                                .tag(category)
+                        }
                     }
                 }
 
