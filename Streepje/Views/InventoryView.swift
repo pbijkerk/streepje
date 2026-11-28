@@ -77,7 +77,7 @@ struct InventoryView: View {
         ScrollView {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
                 ForEach(items) { item in
-                    ProductCard(item: item) {
+                    ProductCard(item: item, category: pantry.category(for: item)) {
                         Haptics.light()
                         pantry.increase(item)
                     } onDecrease: {
@@ -125,6 +125,8 @@ struct InventoryView: View {
 /// hoeveelheid vs. drempel, voortgangsbalk en snelle +/− knoppen.
 struct ProductCard: View {
     let item: PantryItem
+    /// Resolvede categorie (via de store), zodat zelfgemaakte categorieën kloppen.
+    let category: CategoryDefinition
     var onIncrease: () -> Void
     var onDecrease: () -> Void
 
@@ -142,11 +144,11 @@ struct ProductCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Image(systemName: pantry.category(for: item).icon)
+                Image(systemName: category.icon)
                     .font(.title3)
-                    .foregroundStyle(pantry.category(for: item).color)
+                    .foregroundStyle(category.color)
                     .frame(width: 34, height: 34)
-                    .background(pantry.category(for: item).color.opacity(0.15), in: Circle())
+                    .background(category.color.opacity(0.15), in: Circle())
                 Spacer()
                 if item.isOpen {
                     Image(systemName: "shippingbox.and.arrow.backward")
