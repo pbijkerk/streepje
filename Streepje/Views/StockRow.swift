@@ -66,18 +66,18 @@ struct StockRow: View {
 }
 
 #Preview("Ruim voldoende") {
-    preview(quantity: 3, threshold: 1, subtitle: "Granen & Pasta")
+    sampleRow(quantity: 3, threshold: 1, subtitle: "Granen & Pasta")
 }
 
 #Preview("Bijna op") {
-    preview(quantity: 1, threshold: 2, subtitle: "Bijna op")
+    sampleRow(quantity: 1, threshold: 2, subtitle: "Bijna op")
 }
 
 #Preview("Op") {
-    preview(quantity: 0, threshold: 1, subtitle: "Staat op de lijst")
+    sampleRow(quantity: 0, threshold: 1, subtitle: "Staat op de lijst")
 }
 
-private func preview(quantity: Int, threshold: Int, subtitle: String) -> some View {
+private func sampleRow(quantity: Int, threshold: Int, subtitle: String) -> some View {
     StockRow(
         item: PantryItem(
             barcode: "8710398723456",
