@@ -13,6 +13,11 @@ struct AddStockSheet: View {
     @State private var quantity = 1
     @State private var threshold = 1
 
+    /// - Parameter initialName: naam die alvast is ingevuld, bijvoorbeeld de zoekterm.
+    init(initialName: String = "") {
+        _name = State(initialValue: initialName)
+    }
+
     private var isValid: Bool {
         !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }

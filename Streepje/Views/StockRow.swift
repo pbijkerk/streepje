@@ -1,112 +1,96 @@
 import SwiftUI
 
-/// Eén rij in de voorraadlijst: naam, categoriedot, voortgangsbalk en +/− knoppen.
-///
-/// Kleuren van de balk: groen = ruim voldoende, oranje = onder de drempel (laag),
-/// rood = helemaal op.
+/// Eén rij in de voorraadlijst: categoriedot, naam met status of categorie en grote
+/// +/− knoppen. Een tik op de rest van de regel opent het product.
 struct StockRow: View {
     let item: PantryItem
     /// Kleur van de categoriedot; de caller resolvedt die via de store,
     /// zodat ook zelfgemaakte categorieën hun eigen kleur krijgen.
     var categoryColor: Color = CategoryDefinition.household.color
+    let subtitle: String
+    var onOpen: () -> Void
     var onIncrease: () -> Void
     var onDecrease: () -> Void
 
-    private var stockColor: Color {
-        if item.quantity == 0 { return .red }
-        if item.isLow { return .orange }
-        return .green
-    }
-
-    private var progress: Double {
-        let total = Double(max(item.defaultStock, item.quantity, 1))
-        return Double(item.quantity) / total
-    }
-
     var body: some View {
-        HStack(spacing: 12) {
-            Circle()
-                .fill(categoryColor)
-                .frame(width: 10, height: 10)
-
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Text(item.name)
-                        .font(.body)
-                        .lineLimit(1)
-                    if item.isLow {
-                        Text(item.quantity == 0 ? "OP" : "LAAG")
-                            .font(.caption2.weight(.bold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(stockColor, in: Capsule())
+        HStack(spacing: 4) {
+            // In een `List`-rij heeft elke knop een eigen knopstijl nodig; anders
+            // activeert één tik meerdere knoppen.
+            Button(action: onOpen) {
+                HStack(spacing: 10) {
+                    Circle()
+                        .fill(categoryColor)
+                        .frame(width: 10, height: 10)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(item.name)
+                            .font(.body)
+                            .lineLimit(2)
+                        Text(subtitle)
+                            .font(.footnote)
+                            .foregroundStyle(item.isLow ? Color.orange : Color.secondary)
+                            .lineLimit(1)
                     }
+                    Spacer(minLength: 0)
                 }
-                ProgressView(value: min(progress, 1))
-                    .tint(stockColor)
-            }
-
-            Spacer()
-
-            HStack(spacing: 12) {
-                Button(action: onDecrease) {
-                    Image(systemName: "minus.circle")
-                }
-                .disabled(item.quantity <= 0)
-
-                Text("\(item.quantity)")
-                    .monospacedDigit()
-                    .frame(minWidth: 24)
-                    .font(.body.weight(.semibold))
-
-                Button(action: onIncrease) {
-                    Image(systemName: "plus.circle")
-                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .font(.body)
+            .accessibilityLabel("\(item.name), \(subtitle)")
+            .accessibilityHint("Opent het product")
+
+            stepButton("minus", label: "Eén minder: \(item.name)", action: onDecrease)
+                .disabled(item.quantity <= 0)
+
+            Text("\(item.quantity)")
+                .monospacedDigit()
+                .font(.body.weight(.semibold))
+                .frame(minWidth: 28)
+                .accessibilityLabel("Aantal \(item.quantity)")
+
+            stepButton("plus", label: "Eén meer: \(item.name)", action: onIncrease)
         }
-        .padding(.vertical, 2)
+    }
+
+    private func stepButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.body.weight(.semibold))
+                .frame(width: 44, height: 44)
+                .background(Color(uiColor: .secondarySystemFill), in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 }
 
 #Preview("Ruim voldoende") {
-    StockRow(
-        item: sample(quantity: 3, threshold: 1),
-        onIncrease: {},
-        onDecrease: {}
-    )
-    .padding()
+    sampleRow(quantity: 3, threshold: 1, subtitle: "Granen & Pasta")
 }
 
-#Preview("Laag") {
-    StockRow(
-        item: sample(quantity: 1, threshold: 2),
-        onIncrease: {},
-        onDecrease: {}
-    )
-    .padding()
+#Preview("Bijna op") {
+    sampleRow(quantity: 1, threshold: 2, subtitle: "Bijna op")
 }
 
 #Preview("Op") {
+    sampleRow(quantity: 0, threshold: 1, subtitle: "Staat op de lijst")
+}
+
+private func sampleRow(quantity: Int, threshold: Int, subtitle: String) -> some View {
     StockRow(
-        item: sample(quantity: 0, threshold: 1),
+        item: PantryItem(
+            barcode: "8710398723456",
+            name: "Hagelslag puur",
+            categoryID: "grains",
+            quantity: quantity,
+            threshold: threshold,
+            defaultStock: 2
+        ),
+        subtitle: subtitle,
+        onOpen: {},
         onIncrease: {},
         onDecrease: {}
     )
     .padding()
-}
-
-private func sample(quantity: Int, threshold: Int) -> PantryItem {
-    let item = PantryItem(
-        barcode: "8710398723456",
-        name: "Hagelslag puur",
-        categoryID: "grains",
-        quantity: quantity,
-        threshold: threshold,
-        defaultStock: 2
-    )
-    item.lowSince = quantity < threshold ? Date() : nil
-    return item
 }
