@@ -11,12 +11,15 @@ struct DashboardView: View {
     @State private var isScanning = false
 
     /// Actieve categoriefilter: tik op een tegel filtert de voorraadlijst (issue #17-volgop).
-    @State private var selectedCategory: CategoryDefinition?
+    @State private var selectedCategoryID: String?
     @State private var isShowingCategoryManager = false
 
+    private var selectedCategory: CategoryDefinition? {
+        CategoryFilter.active(id: selectedCategoryID, in: pantry.definitions)
+    }
+
     private var filteredItems: [PantryItem] {
-        guard let selectedCategory else { return pantry.items }
-        return pantry.items.filter { $0.categoryRaw == selectedCategory.id }
+        CategoryFilter.apply(selectedCategory, to: pantry.items)
     }
 
     var body: some View {
@@ -49,6 +52,10 @@ struct DashboardView: View {
 
                 if !pantry.items.isEmpty {
                     Section {
+                        if filteredItems.isEmpty {
+                            Text("Niets in deze categorie")
+                                .foregroundStyle(.secondary)
+                        }
                         ForEach(filteredItems) { item in
                             StockRow(item: item, categoryColor: pantry.category(for: item).color) {
                                 Haptics.light()
@@ -64,7 +71,7 @@ struct DashboardView: View {
                             Spacer()
                             if selectedCategory != nil {
                                 Button {
-                                    withAnimation { selectedCategory = nil }
+                                    withAnimation { selectedCategoryID = nil }
                                 } label: {
                                     Label("Filter wissen", systemImage: "xmark.circle.fill")
                                         .labelStyle(.iconOnly)
@@ -167,8 +174,8 @@ struct DashboardView: View {
                 Button {
                     Haptics.light()
                     withAnimation {
-                        // Nogmaals tikken op de actieve tegel wist het filter.
-                        selectedCategory = selectedCategory == category ? nil : category
+                        selectedCategoryID = CategoryFilter.toggled(
+                            current: selectedCategoryID, tapped: category.id)
                     }
                 } label: {
                     VStack(spacing: 6) {
@@ -186,18 +193,25 @@ struct DashboardView: View {
                     .background(tileBackground(category), in: RoundedRectangle(cornerRadius: 12))
                     .overlay(
                         RoundedRectangle(cornerRadius: 12)
-                            .strokeBorder(selectedCategory == category ? category.color : .clear, lineWidth: 2)
+                            .strokeBorder(isSelected(category) ? category.color : .clear, lineWidth: 2)
                     )
                     .foregroundStyle(.primary)
+                    .contentShape(RoundedRectangle(cornerRadius: 12))
                 }
+                // Zonder eigen knopstijl activeert één tik in een `List`-rij meerdere knoppen.
+                .buttonStyle(.plain)
                 .accessibilityLabel("Categorie \(category.name), \(count(in: category)) producten")
-                .accessibilityAddTraits(selectedCategory == category ? .isSelected : [])
+                .accessibilityAddTraits(isSelected(category) ? .isSelected : [])
             }
         }
     }
 
+    private func isSelected(_ category: CategoryDefinition) -> Bool {
+        selectedCategoryID == category.id
+    }
+
     private func tileBackground(_ category: CategoryDefinition) -> Color {
-        selectedCategory == category ? category.color.opacity(0.3) : category.color.opacity(0.15)
+        isSelected(category) ? category.color.opacity(0.3) : category.color.opacity(0.15)
     }
 
     private func count(in category: CategoryDefinition) -> Int {
