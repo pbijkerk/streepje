@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 import SwiftData
 
 /// Beheert de voorraadkast (SwiftData) en koppelt de drempel-motor aan de boodschappenlijst.
@@ -20,6 +21,11 @@ final class PantryStore: ObservableObject {
 
     /// Spiegel van de database voor de UI (SwiftData-updates triggeren vanzelf publicatie).
     @Published private(set) var items: [PantryItem] = []
+
+    private static let log = Logger(subsystem: "nl.pbijkerk.streepje", category: "opslag")
+
+    /// Melding voor de gebruiker over een opslagprobleem.
+    @Published var errorMessage: String?
 
     /// Gesynchroniseerde categorieën (inclusief zelfgemaakte), gesorteerd op volgorde.
     @Published private(set) var categories: [Category] = []
@@ -45,7 +51,8 @@ final class PantryStore: ObservableObject {
                 let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
                 try? FileManager.default.createDirectory(at: appSupport, withIntermediateDirectories: true)
             }
-            return ModelConfiguration(isStoredInMemoryOnly: inMemory)
+            // Expliciet zonder CloudKit; de standaard (`.automatic`) kan iCloud toch inschakelen.
+            return ModelConfiguration(isStoredInMemoryOnly: inMemory, cloudKitDatabase: .none)
         }
 
         if let cloudKitContainerID, !inMemory {
@@ -54,6 +61,7 @@ final class PantryStore: ObservableObject {
                 container = try Self.makeContainer(cloudConfiguration)
             } catch {
                 // CloudKit niet beschikbaar → lokale opslag; de app werkt gewoon door.
+                Self.logFailure("Database met CloudKit openen mislukt", error)
                 container = try Self.makeContainer(makeLocalConfiguration())
             }
         } else {
@@ -65,30 +73,17 @@ final class PantryStore: ObservableObject {
         reload()
     }
 
-    /// Maakt de container; opent de bestaande database dat niet (bijv. een databestand
-    /// van een ouder schema), dan wordt het oude bestand als back-up opzij gezet en
-    /// wordt opnieuw geprobeerd met een schone database.
+    /// Maakt de container. Lukt openen niet, dan blijft het databestand staan: het wordt
+    /// nooit automatisch verplaatst, gewist of door een lege database vervangen.
     private static func makeContainer(_ configuration: ModelConfiguration) throws -> ModelContainer {
         let schema = Schema([PantryItem.self, Category.self])
-        do {
-            return try ModelContainer(for: schema, configurations: configuration)
-        } catch {
-            if !configuration.isStoredInMemoryOnly {
-                backupExistingStore(at: configuration.url)
-            }
-            return try ModelContainer(for: schema, configurations: configuration)
-        }
+        return try ModelContainer(for: schema, configurations: configuration)
     }
 
-    /// Zet de store-bestanden van deze configuratie (+ WAL/SHM) opzij als back-up.
-    private static func backupExistingStore(at storeURL: URL) {
-        for suffix in ["", "-wal", "-shm"] {
-            let url = URL(fileURLWithPath: storeURL.path + suffix)
-            guard FileManager.default.fileExists(atPath: url.path) else { continue }
-            let backup = URL(fileURLWithPath: url.path + ".oude-schema-backup")
-            try? FileManager.default.removeItem(at: backup)
-            try? FileManager.default.moveItem(at: url, to: backup)
-        }
+    /// Logt alleen foutdomein en -code: de volledige fout kan productgegevens bevatten.
+    private static func logFailure(_ message: String, _ error: Error) {
+        let details = error as NSError
+        log.error("\(message, privacy: .public): \(details.domain, privacy: .public) \(details.code)")
     }
 
     private func reload() {
@@ -111,7 +106,16 @@ final class PantryStore: ObservableObject {
                 order: index
             ))
         }
-        try? context.save()
+        do {
+            try context.save()
+        } catch {
+            reportSaveFailure(error)
+        }
+    }
+
+    private func reportSaveFailure(_ error: Error) {
+        Self.logFailure("Voorraad opslaan mislukt", error)
+        errorMessage = "Je voorraad kon niet worden opgeslagen. Deze wijziging kan verloren gaan als je de app sluit."
     }
 
     private func allCategories() -> [Category] {
@@ -374,6 +378,7 @@ final class PantryStore: ObservableObject {
             try context.save()
             didSave = true
         } catch {
+            reportSaveFailure(error)
             didSave = false
         }
         reload()

@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 
 @MainActor
 final class ShoppingListStore: ObservableObject {
@@ -10,6 +11,15 @@ final class ShoppingListStore: ObservableObject {
     }
 
     private let fileURL: URL
+
+    private static let log = Logger(subsystem: "nl.pbijkerk.streepje", category: "opslag")
+
+    /// Melding voor de gebruiker over een opslagprobleem.
+    @Published var errorMessage: String?
+    /// `true` als er een lijstbestand is dat niet kon worden gelezen.
+    private(set) var loadFailed = false
+    /// Voorkomt dat een onleesbaar bestand zonder kopie wordt overschreven.
+    private var isSaveBlocked = false
 
     /// - Parameter fileURL: eigen bestandslocatie (tests). `nil` = standaardlocatie.
     init(fileURL: URL? = nil) {
@@ -79,9 +89,52 @@ final class ShoppingListStore: ObservableObject {
     }
 
     private func load() {
-        guard let data = try? Data(contentsOf: fileURL) else { return }
-        items = (try? JSONDecoder().decode([ShoppingItem].self, from: data)) ?? []
+        do {
+            let data = try Data(contentsOf: fileURL)
+            items = try JSONDecoder().decode([ShoppingItem].self, from: data)
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            return
+        } catch {
+            handleUnreadableFile(error)
+            return
+        }
         assignMissingCodes()
+    }
+
+    private func handleUnreadableFile(_ error: Error) {
+        loadFailed = true
+        Self.logFailure("Boodschappenlijst lezen mislukt", error)
+        do {
+            try FileManager.default.copyItem(at: fileURL, to: unusedBackupURL())
+            errorMessage = "Je boodschappenlijst kon niet worden gelezen. Er is een kopie van het bestand bewaard. Je begint met een lege lijst."
+        } catch {
+            Self.logFailure("Kopie van de boodschappenlijst maken mislukt", error)
+            isSaveBlocked = true
+            errorMessage = "Je boodschappenlijst kon niet worden gelezen of gekopieerd. Het bestand blijft ongewijzigd. Wijzigingen aan de lijst worden nu niet bewaard."
+        }
+    }
+
+    /// Een nog niet bestaande naam met datum en tijd, zodat een eerdere kopie blijft staan.
+    private func unusedBackupURL() -> URL {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyyMMdd-HHmmss"
+        let base = fileURL.deletingPathExtension().lastPathComponent
+            + "-onleesbaar-" + formatter.string(from: Date())
+        let directory = fileURL.deletingLastPathComponent()
+        var url = directory.appendingPathComponent(base + ".json")
+        var number = 2
+        while FileManager.default.fileExists(atPath: url.path) {
+            url = directory.appendingPathComponent("\(base)-\(number).json")
+            number += 1
+        }
+        return url
+    }
+
+    /// Logt alleen foutdomein en -code: de volledige fout kan productgegevens bevatten.
+    private static func logFailure(_ message: String, _ error: Error) {
+        let details = error as NSError
+        log.error("\(message, privacy: .public): \(details.domain, privacy: .public) \(details.code)")
     }
 
     /// Oudere handmatige regels hebben een lege barcode. Ze krijgen dezelfde code die
@@ -95,7 +148,13 @@ final class ShoppingListStore: ObservableObject {
     }
 
     private func save() {
-        guard let data = try? JSONEncoder().encode(items) else { return }
-        try? data.write(to: fileURL, options: .atomic)
+        guard !isSaveBlocked else { return }
+        do {
+            let data = try JSONEncoder().encode(items)
+            try data.write(to: fileURL, options: .atomic)
+        } catch {
+            Self.logFailure("Boodschappenlijst opslaan mislukt", error)
+            errorMessage = "Je boodschappenlijst kon niet worden opgeslagen."
+        }
     }
 }
