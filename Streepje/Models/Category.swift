@@ -18,6 +18,25 @@ struct CategoryDefinition: Identifiable, Hashable {
     }
 }
 
+/// Keuzelogica van het categoriefilter op het dashboard. Het filter onthoudt alleen
+/// het categorie-id, zodat het blijft werken na hernoemen of wijzigen.
+enum CategoryFilter {
+    /// Nogmaals tikken op de actieve categorie wist het filter.
+    static func toggled(current: String?, tapped: String) -> String? {
+        current == tapped ? nil : tapped
+    }
+
+    /// De gekozen categorie, of `nil` zonder keuze of als de categorie niet meer bestaat.
+    static func active(id: String?, in definitions: [CategoryDefinition]) -> CategoryDefinition? {
+        definitions.first { $0.id == id }
+    }
+
+    static func apply(_ category: CategoryDefinition?, to items: [PantryItem]) -> [PantryItem] {
+        guard let category else { return items }
+        return items.filter { $0.categoryRaw == category.id }
+    }
+}
+
 /// Serialiseerbaar kleurenpalet voor categorieën (kleurnaam → Color).
 enum CategoryPalette {
     static let all: [(name: String, color: Color)] = [
