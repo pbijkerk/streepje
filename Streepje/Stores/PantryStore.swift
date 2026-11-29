@@ -219,6 +219,33 @@ final class PantryStore: ObservableObject {
         return item
     }
 
+    /// Handmatige invoer: bestaat er al een handmatig product met deze naam, dan komt
+    /// het aantal daarbij. Categorie en drempel van dat product blijven staan.
+    @discardableResult
+    func addManualProduct(name: String,
+                          category: CategoryDefinition = .household,
+                          quantity: Int = 1,
+                          threshold: Int = 1) -> PantryItem {
+        if let existing = manualItem(named: name) {
+            applyMutation(existing, newQuantity: existing.quantity + quantity)
+            return existing
+        }
+        return addProduct(
+            barcode: "manual-\(UUID().uuidString)",
+            name: name,
+            category: category,
+            quantity: quantity,
+            threshold: threshold,
+            defaultStock: max(quantity, 1)
+        )
+    }
+
+    private func manualItem(named name: String) -> PantryItem? {
+        allItems().first {
+            ShoppingListStore.isManual($0.barcode) && ShoppingListStore.isSameName($0.name, name)
+        }
+    }
+
     // MARK: - Mutaties (via de drempel-motor)
 
     /// Eén verbruikte verpakking: voorraad daalt, eventueel automatisch naar de boodschappenlijst.
@@ -270,11 +297,13 @@ final class PantryStore: ObservableObject {
     /// artikelen worden in één tik teruggeboekt naar de voorraadkast en gereset naar de
     /// standaard aanvulhoeveelheid.
     ///
-    /// Bestaat het product nog niet in de voorraad (bijv. puur handmatige lijstregel of
-    /// lege barcode), dan wordt het alsnog als voorraadproduct aangemaakt.
+    /// Een handmatige lijstregel hoort ook bij een handmatig voorraadproduct met dezelfde
+    /// naam. Bestaat het product nog niet in de voorraad, dan wordt het alsnog aangemaakt.
     @discardableResult
     func restockPurchased(barcode: String, name: String) -> PantryItem {
-        let item = item(withBarcode: barcode) ?? addProduct(
+        let isManualLine = barcode.isEmpty || ShoppingListStore.isManual(barcode)
+        let match = item(withBarcode: barcode) ?? (isManualLine ? manualItem(named: name) : nil)
+        let item = match ?? addProduct(
             barcode: barcode.isEmpty ? "manual-\(UUID().uuidString)" : barcode,
             name: name,
             quantity: 0,

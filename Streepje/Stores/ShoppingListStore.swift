@@ -41,11 +41,11 @@ final class ShoppingListStore: ObservableObject {
     }
 
     /// Synthetische codes van handmatige producten (`legacy-` komt van oudere regels).
-    private static func isManual(_ barcode: String) -> Bool {
+    static func isManual(_ barcode: String) -> Bool {
         barcode.hasPrefix("manual-") || barcode.hasPrefix("legacy-")
     }
 
-    private static func isSameName(_ lhs: String, _ rhs: String) -> Bool {
+    static func isSameName(_ lhs: String, _ rhs: String) -> Bool {
         lhs.trimmingCharacters(in: .whitespacesAndNewlines)
             .caseInsensitiveCompare(rhs.trimmingCharacters(in: .whitespacesAndNewlines)) == .orderedSame
     }

@@ -59,13 +59,11 @@ struct AddStockSheet: View {
 
     private func save() {
         let cleanedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        pantry.addProduct(
-            barcode: "manual-\(UUID().uuidString)",
+        pantry.addManualProduct(
             name: cleanedName,
             category: pantry.definition(for: categoryID),
             quantity: quantity,
-            threshold: threshold,
-            defaultStock: max(quantity, 1)
+            threshold: threshold
         )
         dismiss()
     }

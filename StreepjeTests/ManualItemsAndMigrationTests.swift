@@ -80,6 +80,46 @@ final class ManualItemsAndMigrationTests: XCTestCase {
         XCTAssertEqual(saved.first?.barcode, "legacy-\(old.id.uuidString)")
     }
 
+    // MARK: - Handmatige voorraadproducten
+
+    func testSameManualProductIsAddedUp() throws {
+        let store = try PantryStore(inMemory: true)
+
+        store.addManualProduct(name: "Melk", category: .dairy, quantity: 1, threshold: 1)
+        store.addManualProduct(name: "  melk ", category: .household, quantity: 2, threshold: 5)
+
+        XCTAssertEqual(store.count, 1)
+        let milk = try XCTUnwrap(store.allItems().first)
+        XCTAssertEqual(milk.quantity, 3)
+        XCTAssertEqual(milk.categoryRaw, CategoryDefinition.dairy.id)
+        XCTAssertEqual(milk.threshold, 1)
+    }
+
+    func testManualProductDoesNotMergeWithScannedProduct() throws {
+        let store = try PantryStore(inMemory: true)
+        store.addProduct(barcode: "8710398723456", name: "Melk", category: .dairy)
+
+        store.addManualProduct(name: "Melk")
+
+        XCTAssertEqual(store.count, 2)
+    }
+
+    func testRestockingManualLineUsesExistingManualProduct() throws {
+        let store = try PantryStore(inMemory: true)
+        let list = ShoppingListStore(fileURL: listURL)
+        store.removeFromList = { list.remove(barcode: $0) }
+        let milk = store.addManualProduct(name: "Melk", quantity: 0)
+        list.add(barcode: "", name: "melk")
+        let line = try XCTUnwrap(list.items.first)
+
+        let restocked = store.restockPurchased(barcode: line.barcode, name: line.name)
+
+        XCTAssertEqual(store.count, 1)
+        XCTAssertEqual(restocked.barcode, milk.barcode)
+        XCTAssertEqual(restocked.quantity, 1)
+        XCTAssertTrue(list.items.isEmpty)
+    }
+
     // MARK: - Eenmalige migratie
 
     func testMigrationRunsOnlyOnce() throws {
