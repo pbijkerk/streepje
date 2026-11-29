@@ -25,8 +25,8 @@ struct ScannerSheet: View {
 }
 
 /// Scan-flow (fix voor issue #8): een scan boekt het product in de **voorraad** in,
-/// niet op de boodschappenlijst. Beide tabs gebruiken deze modifier, zodat de
-/// semantiek overal gelijk is.
+/// niet op de boodschappenlijst. De modifier zit op het hoofdniveau (`RootTabView`),
+/// zodat de scanknop op beide tabs hetzelfde werkt.
 ///
 /// Flow: scan → naam via cache/Open Food Facts → `PantryStore.bookIn`.
 /// Onbekende code → naam vragen → `bookIn` met handmatige naam.

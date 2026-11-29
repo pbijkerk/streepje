@@ -4,8 +4,6 @@ import SwiftUI
 struct ShoppingListView: View {
     @EnvironmentObject var list: ShoppingListStore
     @EnvironmentObject var pantry: PantryStore
-    @EnvironmentObject var appState: AppState
-    @State private var isScanning = false
     @State private var isNamingProduct = false
     @State private var productNameInput = ""
     @State private var toonKopieerBevestiging = false
@@ -21,13 +19,6 @@ struct ShoppingListView: View {
                 }
             }
             .navigationTitle("Lijst")
-            // Deep link van de Lock Screen-widget: streepje://scan — scannen hoort bij
-            // de voorraad, dus open de scanner op de Voorraad-tab (issue #8).
-            .onOpenURL { url in
-                guard url.scheme == "streepje" else { return }
-                appState.selectedTab = .voorraad
-                isScanning = true
-            }
             .alert("Gekopieerd", isPresented: $toonKopieerBevestiging) {
                 Button("OK", role: .cancel) {}
             } message: {
@@ -58,17 +49,10 @@ struct ShoppingListView: View {
                         Image(systemName: "plus")
                     }
                     .accessibilityLabel("Handmatig product op de lijst zetten")
-                    Button {
-                        isScanning = true
-                    } label: {
-                        Image(systemName: "barcode.viewfinder")
-                    }
-                    .accessibilityLabel("Scannen en inboeken in voorraad")
                 }
             }
-            // Scan boekt in de voorraad in (issue #8); de handmatige + knop zet
-            // wél een regel op de boodschappenlijst.
-            .scanToBookIn(isScanning: $isScanning)
+            // De scanknop in de onderbalk boekt in de voorraad in (issue #8); de
+            // handmatige + knop zet wél een regel op de boodschappenlijst.
             .alert("Nieuw product", isPresented: $isNamingProduct) {
                 TextField("Productnaam", text: $productNameInput)
                 Button("Op de lijst") {
@@ -82,7 +66,7 @@ struct ShoppingListView: View {
                     productNameInput = ""
                 }
             } message: {
-                Text("Zet een product zonder streepjescode op de boodschappenlijst. Wil je het in de voorraad? Gebruik dan de scan- of +-knop op het Voorraad-scherm.")
+                Text("Zet een product zonder streepjescode op de boodschappenlijst. Wil je het in de voorraad? Gebruik dan de scanknop of de +-knop op het scherm Voorraad.")
             }
         }
     }
