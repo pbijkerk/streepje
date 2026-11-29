@@ -22,14 +22,32 @@ final class ShoppingListStore: ObservableObject {
         items = seedItems
     }
 
+    /// Voegt een product toe. Een lege barcode betekent handmatige invoer: die regel
+    /// krijgt een eigen code, en alleen een handmatige regel met dezelfde naam
+    /// (ongeacht hoofdletters en spaties eromheen) wordt opgehoogd.
     func add(barcode: String, name: String) {
-        if let index = items.firstIndex(where: { $0.barcode == barcode }) {
+        let existingIndex = barcode.isEmpty
+            ? items.firstIndex { Self.isManual($0.barcode) && Self.isSameName($0.name, name) }
+            : items.firstIndex { $0.barcode == barcode }
+
+        if let index = existingIndex {
             items[index].quantity += 1
             items[index].isChecked = false
         } else {
-            items.insert(ShoppingItem(barcode: barcode, name: name), at: 0)
+            let code = barcode.isEmpty ? "manual-\(UUID().uuidString)" : barcode
+            items.insert(ShoppingItem(barcode: code, name: name), at: 0)
         }
         save()
+    }
+
+    /// Synthetische codes van handmatige producten (`legacy-` komt van oudere regels).
+    private static func isManual(_ barcode: String) -> Bool {
+        barcode.hasPrefix("manual-") || barcode.hasPrefix("legacy-")
+    }
+
+    private static func isSameName(_ lhs: String, _ rhs: String) -> Bool {
+        lhs.trimmingCharacters(in: .whitespacesAndNewlines)
+            .caseInsensitiveCompare(rhs.trimmingCharacters(in: .whitespacesAndNewlines)) == .orderedSame
     }
 
     func toggle(_ item: ShoppingItem) {
@@ -63,6 +81,17 @@ final class ShoppingListStore: ObservableObject {
     private func load() {
         guard let data = try? Data(contentsOf: fileURL) else { return }
         items = (try? JSONDecoder().decode([ShoppingItem].self, from: data)) ?? []
+        assignMissingCodes()
+    }
+
+    /// Oudere handmatige regels hebben een lege barcode. Ze krijgen dezelfde code die
+    /// `PantryMigration` gebruikte, zodat een al gemigreerd product gekoppeld blijft.
+    private func assignMissingCodes() {
+        guard items.contains(where: { $0.barcode.isEmpty }) else { return }
+        for index in items.indices where items[index].barcode.isEmpty {
+            items[index].barcode = "legacy-\(items[index].id.uuidString)"
+        }
+        save()
     }
 
     private func save() {

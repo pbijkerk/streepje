@@ -337,8 +337,22 @@ final class PantryStore: ObservableObject {
         reload()
     }
 
-    func save() {
-        try? context.save()
+    /// - Returns: `true` als het opslaan is gelukt.
+    @discardableResult
+    func save() -> Bool {
+        let didSave: Bool
+        do {
+            try context.save()
+            didSave = true
+        } catch {
+            didSave = false
+        }
         reload()
+        return didSave
+    }
+
+    /// `false` als de database alleen in het geheugen staat.
+    var isPersistent: Bool {
+        container.configurations.allSatisfy { !$0.isStoredInMemoryOnly }
     }
 }

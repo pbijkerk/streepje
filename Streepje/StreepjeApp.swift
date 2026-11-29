@@ -35,9 +35,9 @@ struct StreepjeApp: App {
             list.remove(barcode: barcode)
         }
 
-        // Eenmalige migratie: bestaande boodschappenlijst → voorraad-items (idempotent).
+        // Eenmalige migratie: bestaande boodschappenlijst → voorraad-items.
         if !isTesting {
-            PantryMigration.run(items: list.items, into: pantry)
+            PantryMigration.runIfNeeded(items: list.items, into: pantry)
         }
 
         self.listStore = list
