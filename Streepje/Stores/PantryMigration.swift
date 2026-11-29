@@ -12,10 +12,12 @@ enum PantryMigration {
 
     /// Slaat de migratie over als die al is afgerond. Een installatie die al voorraad
     /// heeft, is eerder gemigreerd en krijgt alleen de markering. De markering wordt
-    /// alleen gezet bij een database op schijf en na geslaagd opslaan.
-    static func runIfNeeded(items: [ShoppingItem], into store: PantryStore, defaults: UserDefaults = .standard) {
+    /// alleen gezet bij een database op schijf en na geslaagd opslaan. Kon de lijst niet
+    /// worden gelezen, dan wordt er niets gemigreerd en blijft de markering uit.
+    static func runIfNeeded(items: [ShoppingItem], into store: PantryStore,
+                            listLoadFailed: Bool = false, defaults: UserDefaults = .standard) {
         guard !defaults.bool(forKey: completedKey) else { return }
-        let succeeded = store.count > 0 || run(items: items, into: store)
+        let succeeded = store.count > 0 || (!listLoadFailed && run(items: items, into: store))
         if succeeded && store.isPersistent {
             defaults.set(true, forKey: completedKey)
         }

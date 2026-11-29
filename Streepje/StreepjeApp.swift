@@ -5,8 +5,9 @@ import OSLog
 @MainActor
 struct StreepjeApp: App {
 
-    private let pantry: PantryStore
-    private let listStore: ShoppingListStore
+    /// `nil` als de voorraaddatabase niet kon worden geopend.
+    private let stores: (pantry: PantryStore, list: ShoppingListStore)?
+    private let openErrorCode: String
     @StateObject private var appState = AppState()
 
     /// CloudKit-container voor privé-database-sync (fase 5).
@@ -16,10 +17,23 @@ struct StreepjeApp: App {
 
     init() {
         let isTesting = NSClassFromString("XCTestCase") != nil
-        let errorDetails = Self.openPantryStore(inTesting: isTesting)
-        pantry = errorDetails.store
-        if let fout = errorDetails.fout {
-            Self.log.error("Voorraaddatabase niet beschikbaar: \(fout, privacy: .public)")
+        let pantry: PantryStore
+        do {
+            // Onder XCTest (hosted unit tests) geen on-disk database en geen CloudKit:
+            // de test-sandbox staat geen writes buiten de test toe. De store valt zelf
+            // terug op lokale opslag als CloudKit niet beschikbaar is.
+            pantry = try PantryStore(
+                inMemory: isTesting,
+                cloudKitContainerID: isTesting ? nil : Self.cloudKitContainerID
+            )
+        } catch {
+            // Niets wijzigen: ook de boodschappenlijst wordt niet geladen.
+            let details = error as NSError
+            let code = "\(details.domain) \(details.code)"
+            Self.log.error("Voorraaddatabase niet beschikbaar: \(code, privacy: .public)")
+            stores = nil
+            openErrorCode = code
+            return
         }
         let list = ShoppingListStore()
 
@@ -37,57 +51,24 @@ struct StreepjeApp: App {
 
         // Eenmalige migratie: bestaande boodschappenlijst → voorraad-items.
         if !isTesting {
-            PantryMigration.runIfNeeded(items: list.items, into: pantry)
+            PantryMigration.runIfNeeded(items: list.items, into: pantry, listLoadFailed: list.loadFailed)
         }
 
-        self.listStore = list
-    }
-
-    /// Opent de voorraaddatabase met een aflopende reeks fallbacks, zodat de app
-    /// altijd start en de oorzaak van een storing logt:
-    /// 1. on-disk met CloudKit (valt intern al terug op on-disk zonder CloudKit)
-    /// 2. expliciet on-disk zonder CloudKit
-    /// 3. in-memory (noodgeval: app start, data is dan tijdelijk)
-    private static func openPantryStore(inTesting isTesting: Bool) -> (store: PantryStore, fout: String?) {
-        var eersteFout = ""
-        var tweedeFout = ""
-
-        do {
-            // Onder XCTest (hosted unit tests) geen on-disk database en geen CloudKit:
-            // de test-sandbox staat geen writes buiten de test toe.
-            let store = try PantryStore(
-                inMemory: isTesting,
-                cloudKitContainerID: isTesting ? nil : Self.cloudKitContainerID
-            )
-            return (store, nil)
-        } catch {
-            eersteFout = "\(error)"
-            log.error("Database met CloudKit-configuratie mislukt: \(eersteFout, privacy: .public)")
-        }
-
-        do {
-            let store = try PantryStore(inMemory: isTesting)
-            return (store, "CloudKit niet beschikbaar, doorgaan met lokale opslag: \(eersteFout)")
-        } catch {
-            tweedeFout = "\(error)"
-            log.error("Ook lokale opslag mislukt: \(tweedeFout, privacy: .public)")
-        }
-
-        do {
-            let store = try PantryStore(inMemory: true)
-            return (store, "Noodgeval: database alleen in geheugen. Fouten: \(eersteFout) / \(tweedeFout)")
-        } catch {
-            fatalError("Kan de voorraaddatabase in het geheel niet openen: \(error)")
-        }
+        stores = (pantry, list)
+        openErrorCode = ""
     }
 
     var body: some Scene {
         WindowGroup {
-            RootTabView()
-                .environmentObject(pantry)
-                .environmentObject(listStore)
-                .environmentObject(appState)
-                .modelContainer(pantry.container)
+            if let stores {
+                RootTabView()
+                    .environmentObject(stores.pantry)
+                    .environmentObject(stores.list)
+                    .environmentObject(appState)
+                    .modelContainer(stores.pantry.container)
+            } else {
+                DatabaseErrorView(errorCode: openErrorCode)
+            }
         }
     }
 }
